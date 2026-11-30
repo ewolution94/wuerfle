@@ -148,10 +148,18 @@
         <ewo-switch checked={prefs.marks} aria-label={t('marks')} onchange={(e) => setMarks(e.detail.checked)}></ewo-switch>
       </div>
     </section>
+
+    <!-- Bugs and ideas, to Dashboard; shows nothing until /_f.js has defined it. -->
+    <section class="feedback">
+      <ewo-feedback></ewo-feedback>
+    </section>
   {/if}
 </ewo-sheet>
 
 <style>
+  .feedback:has(ewo-feedback:not(:defined)) {
+    display: none;
+  }
   .guide {
     margin-bottom: 22px;
   }
