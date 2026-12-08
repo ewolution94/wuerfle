@@ -125,6 +125,8 @@ const STRINGS = {
     // the lobby
     table: 'Am Tisch',
     watchers: 'Schauen zu',
+    tapHint: 'Tipp deinen Namen an, um dein Aussehen zu ändern.',
+    tapHintHost: 'Tipp deinen Namen an, um dein Aussehen zu ändern. Tipp jemanden an, um sein Menü zu öffnen.',
     tableOrder: 'In dieser Reihenfolge wird gewürfelt.',
     invite: 'Lade Leute mit dem Code oder dem QR-Code ein.',
     qrLabel: 'QR-Code für diesen Tisch',
@@ -347,6 +349,8 @@ const STRINGS = {
 
     table: 'At the table',
     watchers: 'Watching',
+    tapHint: 'Tap your name to change your look.',
+    tapHintHost: 'Tap your name to change your look. Tap a player for their menu.',
     tableOrder: 'Turns go in this order.',
     invite: 'Invite people with the code or the QR code.',
     qrLabel: 'QR code for this table',
