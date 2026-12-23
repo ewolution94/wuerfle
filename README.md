@@ -139,8 +139,9 @@ This mirrors Stichle and Stammtisch:
 ```
 server/
   server.mjs     the production server: the API on Folio's shared one (vendor/ewo/server: /healthz, the
-                 built page, headers, the Census and feedback forwarders; change it in Folio)
-  api.mjs        the rooms over HTTP and SSE
+                 built page, headers, the Census and feedback forwarders, the rooms over HTTP and SSE in
+                 room-api.mjs; change it in Folio)
+  api.mjs        what the shared room API needs to know about Würfle: the lobby's choices, the token
   rooms.mjs      tables with a code, seats, the host, bots, the clock, the throws and keeps
   rules.mjs      the game as a pure state machine (also run by the page for games alone)
   bots.mjs       the three ranks
