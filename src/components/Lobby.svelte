@@ -158,14 +158,13 @@
     class:away={!p.online}
     type={tappable ? 'button' : undefined}
     onclick={tappable ? () => tapPlayer(p) : undefined}
-    role={tappable ? undefined : 'listitem'}
   >
     {#if chair !== null}<span class="chair">{chair}</span>{/if}
     <Avatar avatar={p.avatar} size={30} />
     <span class="name">{p.name}</span>
     {#if p.id === view.me}<small>{t('you')}</small>{/if}
     {#if p.id === view.host}<small>{t('host')}</small>{/if}
-    {#if p.bot}{@const level = p.level ?? 'journeyman'}<small class="rank"><span class="sr-only">{t('bot')}: </span><BotRank {level} decorative />{t(`level_${level}`)}</small>{/if}
+    {#if p.bot}{@const level = p.level ?? 'journeyman'}<small class="rank"><span class="sr-only">{t('bot')}: </span><BotRank {level} decorative /><span class="word">{t(`level_${level}`)}</span></small>{/if}
     <!-- A tap opens something here: your look, or for the host the player's sheet (plans/text-like-controls.md). -->
     {#if tappable}<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>{/if}
   </svelte:element>
@@ -190,7 +189,7 @@
       <span class="label">{seated.length}/{MAX}</span>
     </div>
     <div class="chairs" role="list">
-      {#each seated as p, i (p.id)}{@render playerRow(p, i + 1)}{/each}
+      {#each seated as p, i (p.id)}<div class="li" role="listitem">{@render playerRow(p, i + 1)}</div>{/each}
     </div>
     <p class="hint">{isHost ? t('tapHintHost') : t('tapHint')}</p>
     <p class="hint">{t('tableOrder')}</p>
@@ -208,7 +207,7 @@
     {#if watching.length}
       <span class="label">{t('watchers')}</span>
       <div class="chairs" role="list">
-        {#each watching as p (p.id)}{@render playerRow(p, null)}{/each}
+        {#each watching as p (p.id)}<div class="li" role="listitem">{@render playerRow(p, null)}</div>{/each}
       </div>
     {/if}
   </section>
@@ -306,6 +305,7 @@
 <style>
   .lobby {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 16px;
     max-width: 520px;
     margin: 12px auto 0;
@@ -359,7 +359,12 @@
     flex-direction: column;
     gap: 2px;
   }
+  .li {
+    display: flex;
+  }
   .player {
+    flex: 1 1 auto;
+    min-width: 0;
     display: flex;
     align-items: center;
     gap: 10px;
@@ -453,5 +458,15 @@
     flex-direction: column;
     gap: 14px;
     padding-bottom: 8px;
+  }
+  /* On a phone the rank as its lozenges alone, so the names stay readable. */
+  @media (max-width: 479px) {
+    .rank .word {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
   }
 </style>

@@ -37,6 +37,8 @@
   let dice: DiceTable | null = null;
   /** The dice's chunk has come and the table is drawn: the effects below may use it. */
   let ready = $state(false);
+  /** Its file is taking long, or didn't come. */
+  let late = $state(false);
   /** The dice are flying or settling: no taps, no box written until they've landed. */
   let flying = $state(false);
   /** A throw or a box of yours is on its way to the server. */
@@ -80,6 +82,7 @@
 
   const hint = $derived.by(() => {
     if (over) return '';
+    if (late) return t('hintLoading');
     if (me < 0) return t('hintTheirs', { name: turnName });
     if (match.autopilot >= 0) return match.autopilot === me ? t('hintAutoYou') : t('hintAuto', { name: turnName });
     if (s.turn !== me) return t('hintTheirs', { name: turnName });
@@ -120,8 +123,16 @@
       if (!(e.target as Element).closest('.sheet-wrap, .who')) e.preventDefault();
     };
     tableEl?.addEventListener('touchmove', claim, { passive: false });
-    void import('../lib/dice').then(({ DiceTable }) => {
+    // Their file comes after the first screen. When it doesn't (a lost connection), the hint says so and
+    // it's asked for again, a little later each time.
+    let tries = 0;
+    let retry = 0;
+    const slow = setTimeout(() => (late = !ready), 3000);
+    // Chrome remembers a file that failed: the same address never comes again, one with a number does.
+    let again = '';
+    const load = () => (again ? (import(/* @vite-ignore */ again) as Promise<typeof import('../lib/dice')>) : import('../lib/dice')).then(({ DiceTable }) => {
       if (gone) return;
+      late = false;
       dice = new DiceTable({
       canvas: canvas!,
       onthrow,
@@ -139,9 +150,19 @@
       },
       });
       ready = true;
+    }).catch((e) => {
+      if (gone) return;
+      if (dice || ready) throw e;
+      late = true;
+      const file = /https?:\S+?\.js/.exec(String((e as Error)?.message))?.[0];
+      if (file) again = `${file}?again=${tries + 1}`;
+      retry = window.setTimeout(load, Math.min(1000 * 2 ** tries++, 8000));
     });
+    void load();
     return () => {
       gone = true;
+      clearTimeout(slow);
+      clearTimeout(retry);
       wide.removeEventListener('change', onwide);
       ro.disconnect();
       tableEl?.removeEventListener('touchmove', claim);
@@ -207,12 +228,12 @@
   });
 
   // A box written (by anyone): the pencil's sound; the bonus when it comes.
-  let lastScore = '';
+  let lastScore: string | null = null;
   $effect(() => {
     const l = s.last;
     const key = l ? `${match.id}:${l.seat}:${l.game}:${l.box}` : '';
     if (key === lastScore) return;
-    const first = lastScore === '';
+    const first = lastScore === null;
     lastScore = key;
     if (first || !l) return;
     play.write();
@@ -316,8 +337,10 @@
   function keys(e: KeyboardEvent) {
     if (e.key === ' ' || e.key === 'Enter') {
       e.preventDefault();
-      throwNow();
+      // One press, one throw: a key held down repeats itself.
+      if (!e.repeat) throwNow();
     }
+    if (e.repeat) return;
     const n = Number(e.key);
     if (n >= 1 && n <= 5) onkeep(n - 1);
   }
@@ -357,7 +380,7 @@
   </div>
 
   <div class="actions">
-    <button bind:this={throwButton} class="btn primary throw" type="button" aria-disabled={!canThrow} onclick={throwNow}>{t('throw')}</button>
+    <button bind:this={throwButton} class="btn primary throw" type="button" aria-disabled={!canThrow} onkeydown={(e) => e.repeat && e.preventDefault()} onclick={throwNow}>{t('throw')}</button>
     <span class="left" role="img" aria-label={myTurn ? (3 - s.roll === 1 ? t('throwsLeftOne') : t('throwsLeft', { n: 3 - s.roll })) : ''}>
       {#each [0, 1, 2] as k (k)}<i class:on={!over && k < 3 - s.roll && (myTurn || s.turn >= 0)}></i>{/each}
     </span>
@@ -384,7 +407,8 @@
     {/each}
   </nav>
 
-  <div class="sheet-wrap">
+  <!-- Under the open table on a phone the block can't be seen: no stop for the keyboard there either. -->
+  <div class="sheet-wrap" inert={!folded && !side}>
     <ScoreBlock state={s} seat={blockSeat} {options} {suggest} {chosen} onpick={pick} onwrite={write} ondrop={() => (chosen = null)} />
   </div>
 
@@ -536,6 +560,15 @@
   .fold {
     gap: 6px;
     padding: 0 12px;
+  }
+  /* The narrowest phones: both buttons whole on the screen. */
+  @media (max-width: 350px) {
+    .actions {
+      gap: 10px;
+    }
+    .throw {
+      min-width: 122px;
+    }
   }
   .fold svg {
     width: 14px;

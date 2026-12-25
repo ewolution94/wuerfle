@@ -175,7 +175,7 @@ export class DiceTable {
   /** `from`: where the dice in the hand lay, for a hand let go without a flick. */
   #hand = { active: false, x: 0, y: 0, idx: [] as number[], samples: [] as [number, number, number][], from: [] as { p: THREE.Vector3; q: THREE.Quaternion }[] };
   /** A press: where it began, the die under it, the long-press timer, and how far it has gone (px). */
-  #down: { x: number; y: number; i: number | null; timer: number; far: number } | null = null;
+  #down: { id: number; x: number; y: number; i: number | null; timer: number; far: number } | null = null;
   #running = false;
   #last = 0;
   #idleSince = 0;
@@ -277,7 +277,8 @@ export class DiceTable {
     canvas.addEventListener('pointerdown', this.#pointerdown);
     canvas.addEventListener('pointermove', this.#pointermove);
     canvas.addEventListener('pointerup', this.#pointerup);
-    canvas.addEventListener('pointercancel', this.#pointerup);
+    canvas.addEventListener('pointercancel', this.#pointercancel);
+    canvas.addEventListener('webglcontextrestored', this.#restored);
     this.#ro = new ResizeObserver(() => this.fit());
     this.#ro.observe(canvas);
     this.fit();
@@ -489,7 +490,8 @@ export class DiceTable {
     canvas.removeEventListener('pointerdown', this.#pointerdown);
     canvas.removeEventListener('pointermove', this.#pointermove);
     canvas.removeEventListener('pointerup', this.#pointerup);
-    canvas.removeEventListener('pointercancel', this.#pointerup);
+    canvas.removeEventListener('pointercancel', this.#pointercancel);
+    canvas.removeEventListener('webglcontextrestored', this.#restored);
     this.#ro.disconnect();
     this.#running = false;
     this.#renderer?.dispose();
@@ -913,7 +915,8 @@ export class DiceTable {
   // ---- pointer ------------------------------------------------------------------------------
 
   #pointerdown = (e: PointerEvent) => {
-    if (this.#throwing) return;
+    // One finger at a time: a second one neither moves the dice in the hand nor throws them.
+    if (this.#throwing || this.#down) return;
     this.#finishTweens();
     const canvas = this.#o.canvas;
     canvas.setPointerCapture(e.pointerId);
@@ -924,12 +927,12 @@ export class DiceTable {
     const timer = canThrow && i === null ? window.setTimeout(() => {
       if (this.#down && !this.#hand.active) this.#startHand(this.#down.x, this.#down.y);
     }, 170) : 0;
-    this.#down = { x: e.clientX, y: e.clientY, i, timer, far: 0 };
+    this.#down = { id: e.pointerId, x: e.clientX, y: e.clientY, i, timer, far: 0 };
   };
 
   #pointermove = (e: PointerEvent) => {
     const d = this.#down;
-    if (!d) return;
+    if (!d || e.pointerId !== d.id) return;
     this.#hand.x = e.clientX;
     this.#hand.y = e.clientY;
     const onRail = d.i !== null && this.#where[d.i] === 'rail';
@@ -940,9 +943,18 @@ export class DiceTable {
     }
   };
 
-  #pointerup = () => {
+  /** The system took the finger away (a call, a gesture of its own): nothing is thrown or kept. */
+  #pointercancel = (e: PointerEvent) => {
     const d = this.#down;
-    if (!d) return;
+    if (!d || e.pointerId !== d.id) return;
+    clearTimeout(d.timer);
+    this.#down = null;
+    if (this.#hand.active) this.#dropHand();
+  };
+
+  #pointerup = (e: PointerEvent) => {
+    const d = this.#down;
+    if (!d || e.pointerId !== d.id) return;
     clearTimeout(d.timer);
     this.#down = null;
     // Thrown only by a flick that went somewhere; less puts the dice back.
@@ -979,6 +991,17 @@ export class DiceTable {
     this.#rc.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), p);
     return p;
   }
+
+  /**
+   * The browser dropped the graphics context (iOS does, for an app that was in the background) and gave
+   * it back: three.js sets itself up again, but the light's picture was drawn on the old one, and with
+   * nothing moving nobody would draw the dice.
+   */
+  #restored = () => {
+    if (!this.#renderer) return;
+    this.#scene.environment = studio(this.#renderer);
+    this.#draw();
+  };
 
   // ---- the loop -----------------------------------------------------------------------------
 

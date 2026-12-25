@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { readFile } from 'node:fs/promises';
 // Plain ESM modules shared with the production server.
 // @ts-expect-error untyped server module
 import { createCensus } from './vendor/ewo/server/census.mjs';
@@ -34,8 +35,46 @@ function server(): Plugin {
   };
 }
 
+// public/boot.js runs before the first paint (the language, the splash). As a file it would put a network
+// round trip in front of the first pixel, which an installed app shows as a white screen, so the build
+// writes it into the page (Fundus's pattern). The server allows it by its hash (server/server.mjs).
+function inlineBoot(): Plugin {
+  return {
+    name: 'wuerfle-inline-boot',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      async handler(html) {
+        const tag = '<script src="/boot.js"></script>';
+        if (!html.includes(tag)) throw new Error('index.html no longer loads /boot.js the same way');
+        const code = await readFile('public/boot.js', 'utf8');
+        if (/<\/script/i.test(code)) throw new Error('boot.js holds a </script and cannot be inlined');
+        return html.replace(tag, () => `<script>\n${code.trimEnd()}\n    </script>`);
+      },
+    },
+  };
+}
+
+// The dice are a file of their own, fetched after the first screen, so the page doesn't name it, and the
+// service worker keeps what the page names (public/sw.js): after a first visit a game alone had no dice
+// offline. The page names it here; nothing loads it early.
+function nameDice(): Plugin {
+  return {
+    name: 'wuerfle-name-dice',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, { bundle }) {
+        const file = Object.values(bundle ?? {}).find((c) => c.type === 'chunk' && c.name === 'dice')?.fileName;
+        if (!file) throw new Error('no chunk named dice: the service worker would miss it');
+        return html.replace('</head>', `  <meta name="offline-file" content="/${file}" />\n  </head>`);
+      },
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [svelte(), server()],
+  plugins: [svelte(), server(), inlineBoot(), nameDice()],
   // Local previews only; the NAS port is in development/.claude/skills/portainer/ports.json.
   server: { port: 6610, strictPort: true },
   preview: { port: 6611, strictPort: true },

@@ -2,8 +2,47 @@
   "app": "wuerfle",
   "version": 1,
   "settings": {
-    "lang": { "family": true, "default": "de" },
-    "sounds": { "family": true }
+    "lang": {
+      "family": true,
+      "default": "de"
+    },
+    "sounds": {
+      "family": true
+    }
   },
-  "notices": []
+  "notices": [
+    {
+      "note": "The dice are back on the table when you return to the app after a while.",
+      "title": {
+        "en": "The dice come back",
+        "de": "Die Würfel sind wieder da"
+      },
+      "body": {
+        "de": "Legst du das Handy weg und kommst später zurück, liegen die Würfel wieder sichtbar auf dem Tisch."
+      },
+      "href": "/"
+    },
+    {
+      "note": "Play alone without a connection right after your first visit.",
+      "title": {
+        "en": "Play offline sooner",
+        "de": "Gleich offline spielen"
+      },
+      "body": {
+        "de": "Allein würfeln klappt jetzt schon nach dem ersten Besuch ganz ohne Netz."
+      },
+      "href": "/"
+    },
+    {
+      "note": "Come back to a table on a slow connection and your seat and your block are still yours.",
+      "title": {
+        "en": "Your seat waits for you",
+        "de": "Dein Platz wartet auf dich"
+      },
+      "body": {
+        "de": "Kommst du mit langsamer Verbindung an einen Tisch zurück, behältst du deinen Platz und deinen Block."
+      },
+      "href": "/"
+    }
+  ]
 }

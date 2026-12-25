@@ -4,11 +4,11 @@
 // phone carries on where it was; finished games alone go into the record (`wuerfle:record`): games
 // played, the best and the total, for the start page.
 
-import { act, createGame, standings, totals, view as ruleView } from '../../server/rules.mjs';
+import { act, BOXES, cleanRules, createGame, GAMES, PLAYERS, roundsOf, standings, totals, view as ruleView } from '../../server/rules.mjs';
 import { botMove } from '../../server/bots.mjs';
 import { cryptoWord, fairInt } from '../../server/fair.mjs';
 import type { BoxId, Level, MatchState, Variant } from './api';
-import { randomAvatar, type Avatar } from './avatar';
+import { isAvatar, randomAvatar, type Avatar } from './avatar';
 import type { Fling, Throw } from './dice';
 import type { Driver, MatchView, Person } from './match';
 
@@ -64,12 +64,51 @@ function write(key: string, value: unknown) {
   }
 }
 
-export const record = $state<Record>(read<Record>(RECORD) ?? { played: 0, best: 0, sum: 0 });
+/** The record as it's kept now, or null: a damaged one counts from nothing again, never as NaN. */
+function savedRecord(): Record | null {
+  const r = read<Record>(RECORD);
+  if (!r || typeof r !== 'object') return null;
+  const count = (n: unknown) => (Number.isSafeInteger(n) && (n as number) > 0 ? (n as number) : 0);
+  return { played: count(r.played), best: count(r.best), sum: count(r.sum) };
+}
+
+export const record = $state<Record>(savedRecord() ?? { played: 0, best: 0, sum: 0 });
+
+const five = (x: unknown, ok: (one: unknown) => boolean) => Array.isArray(x) && x.length === 5 && x.every(ok);
+const isBool = (x: unknown) => typeof x === 'boolean';
+const isFace = (x: unknown) => Number.isInteger(x) && (x as number) >= 1 && (x as number) <= 6;
+
+/** Can this save be played on? Everything the rules read, and as many boxes written as turns were had. */
+function playable(s: Saved | null): s is Saved {
+  try {
+    const g = s!.state as any;
+    if (g.phase !== 'turn') return false;
+    const whole = (n: unknown, lo: number, hi: number) => Number.isInteger(n) && (n as number) >= lo && (n as number) <= hi;
+    if (!whole(g.players, PLAYERS.min, PLAYERS.max) || !whole(g.games, GAMES.min, GAMES.max)) return false;
+    cleanRules(g.rules);
+    if (!whole(g.turn, 0, g.players - 1) || !whole(g.first, 0, g.players - 1) || !whole(g.game, 0, g.games - 1) || !whole(g.round, 1, roundsOf(g)) || !whole(g.roll, 0, 3)) return false;
+    if (!five(g.held, isBool) || !five(g.dice, (d) => (g.roll ? isFace(d) : d === 0))) return false;
+    const each = (x: unknown, ok: (one: any) => boolean) => Array.isArray(x) && x.length === g.players && x.every(ok);
+    const column = (c: any) => Object.entries(c).every(([box, n]) => (BOXES as readonly string[]).includes(box) && whole(n, 0, 100));
+    if (!each(g.boxes, (b) => b.length === g.games && b.every(column)) || !each(g.extra, (e) => e.length === g.games && e.every(Number.isInteger))) return false;
+    if (g.last !== null && !((BOXES as readonly string[]).includes(g.last?.box) && whole(g.last.seat, 0, g.players - 1) && whole(g.last.game, 0, g.games - 1))) return false;
+    // The one in turn has written a box less than the rounds begun: else they'd find none free at the end.
+    const written = g.boxes[g.turn].reduce((n: number, c: object) => n + Object.keys(c).length, 0);
+    if (written !== g.game * BOXES.length + g.round - 1) return false;
+    if (typeof s!.id !== 'string' || typeof s!.setup.bots !== 'number' || s!.people.length !== g.players) return false;
+    return s!.people.every((p, i) => typeof p.name === 'string' && isAvatar(p.avatar) && p.bot === i > 0);
+  } catch {
+    return false;
+  }
+}
+
+/** The last throw, if it can still be shown. */
+const throwOf = (t: any): Throw | null => (t && Number.isInteger(t.n) && Number.isInteger(t.seat) && five(t.dice, isFace) && five(t.held, isBool) ? { ...t, fling: null } : null);
 
 /** A solo game left unfinished on this device, if any. */
 export const savedSolo = () => {
   const s = read<Saved>(GAME);
-  return s && s.state?.phase === 'turn' ? s : null;
+  return playable(s) ? s : null;
 };
 
 export class Solo implements Driver {
@@ -93,9 +132,9 @@ export class Solo implements Driver {
       this.#setup = saved.setup;
       this.#people = saved.people;
       this.#state = saved.state;
-      this.#throws = saved.throws;
-      this.#throw = saved.throw;
-      this.#hold = saved.hold;
+      this.#throw = throwOf(saved.throw);
+      this.#throws = Math.max(Number.isInteger(saved.throws) ? saved.throws : 0, this.#throw?.n ?? 0);
+      this.#hold = five(saved.hold, isBool) ? saved.hold : [...this.#state.held];
       this.#id = saved.id;
     } else {
       this.#setup = setup;
@@ -167,10 +206,12 @@ export class Solo implements Driver {
     if (this.#setup.bots > 0) return;
     const games = (totals(this.#state) as { games: number[]; total: number }[])[0].games;
     const best = Math.max(...games);
-    this.newBest = best > record.best;
-    record.played += games.length;
-    record.sum += games.reduce((a, b) => a + b, 0);
-    record.best = Math.max(record.best, best);
+    // Another tab may have finished games since this page opened: count on from what's kept.
+    const kept = savedRecord() ?? record;
+    this.newBest = best > kept.best;
+    record.played = kept.played + games.length;
+    record.sum = kept.sum + games.reduce((a, b) => a + b, 0);
+    record.best = Math.max(kept.best, best);
     write(RECORD, { ...record });
   }
 
